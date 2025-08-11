@@ -1,10 +1,12 @@
-import { Index, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import { Index, Show, createEffect, createSignal, onCleanup, onMount, lazy, Suspense } from 'solid-js'
 import { useThrottleFn } from 'solidjs-use'
 import { generateSignature } from '@/utils/auth'
 import IconClear from './icons/Clear'
-import MessageItem from './MessageItem'
-import ErrorMessageItem from './ErrorMessageItem'
+const MessageItem = lazy(() => import('./MessageItem'))
+const ErrorMessageItem = lazy(() => import('./ErrorMessageItem'))
 import type { ChatMessage, ErrorMessage } from '@/types'
+
+const requestIdle = (cb: () => void) => (window as any).requestIdleCallback ? (window as any).requestIdleCallback(cb) : setTimeout(cb, 1)
 
 export default () => {
   let inputRef: HTMLTextAreaElement
@@ -19,27 +21,29 @@ export default () => {
   createEffect(() => (isStick() && smoothToBottom()))
 
   onMount(() => {
-    let lastPostion = window.scrollY
+    requestIdle(() => {
+      let lastPostion = window.scrollY
 
-    window.addEventListener('scroll', () => {
-      const nowPostion = window.scrollY
-      nowPostion < lastPostion && setStick(false)
-      lastPostion = nowPostion
-    })
+      window.addEventListener('scroll', () => {
+        const nowPostion = window.scrollY
+        nowPostion < lastPostion && setStick(false)
+        lastPostion = nowPostion
+      })
 
-    try {
-      if (sessionStorage.getItem('messageList'))
-        setMessageList(JSON.parse(sessionStorage.getItem('messageList')))
+      try {
+        if (sessionStorage.getItem('messageList'))
+          setMessageList(JSON.parse(sessionStorage.getItem('messageList')))
 
-      if (localStorage.getItem('stickToBottom') === 'stick')
-        setStick(true)
-    } catch (err) {
-      console.error(err)
-    }
+        if (localStorage.getItem('stickToBottom') === 'stick')
+          setStick(true)
+      } catch (err) {
+        console.error(err)
+      }
 
-    window.addEventListener('beforeunload', handleBeforeUnload)
-    onCleanup(() => {
-      window.removeEventListener('beforeunload', handleBeforeUnload)
+      window.addEventListener('beforeunload', handleBeforeUnload)
+      onCleanup(() => {
+        window.removeEventListener('beforeunload', handleBeforeUnload)
+      })
     })
   })
 
@@ -193,23 +197,25 @@ export default () => {
 
   return (
     <div my-6>
-      <Index each={messageList()}>
-        {(message, index) => (
+      <Suspense>
+        <Index each={messageList()}>
+          {(message, index) => (
+            <MessageItem
+              role={message().role}
+              message={message().content}
+              showRetry={() => (message().role === 'assistant' && index === messageList().length - 1)}
+              onRetry={retryLastFetch}
+            />
+          )}
+        </Index>
+        {currentAssistantMessage() && (
           <MessageItem
-            role={message().role}
-            message={message().content}
-            showRetry={() => (message().role === 'assistant' && index === messageList().length - 1)}
-            onRetry={retryLastFetch}
+            role="assistant"
+            message={currentAssistantMessage}
           />
         )}
-      </Index>
-      {currentAssistantMessage() && (
-        <MessageItem
-          role="assistant"
-          message={currentAssistantMessage}
-        />
-      )}
-      {currentError() && <ErrorMessageItem data={currentError()} onRetry={retryLastFetch} />}
+        {currentError() && <ErrorMessageItem data={currentError()} onRetry={retryLastFetch} />}
+      </Suspense>
       <Show
         when={!loading()}
         fallback={() => (
