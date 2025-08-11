@@ -1,6 +1,7 @@
 import { defineConfig } from 'astro/config'
 import unocss from 'unocss/astro'
 import solidJs from '@astrojs/solid-js'
+import { splitVendorChunkPlugin } from 'vite'
 
 import node from '@astrojs/node'
 import AstroPWA from '@vite-pwa/astro'
@@ -56,14 +57,28 @@ export default defineConfig({
       devOptions: {
         enabled: true,
       },
+      workbox: {
+        globIgnores: ['**/_astro/KaTeX_*']
+      },
     }),
   ],
   output: 'server',
   adapter: envAdapter(),
   vite: {
     plugins: [
+      splitVendorChunkPlugin(),
       process.env.OUTPUT === 'vercel' && disableBlocks(),
       process.env.OUTPUT === 'netlify' && disableBlocks(),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            solid: ['solid-js', 'solid-js/web'],
+            utils: ['solidjs-use'],
+          },
+        },
+      },
+    },
   },
 })

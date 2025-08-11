@@ -1,18 +1,25 @@
-import { sha256 } from 'js-sha256'
+let nodeCrypto: any
+try {
+  // Optional load for Node environments
+  // eslint-disable-next-line import/no-extraneous-dependencies
+  nodeCrypto = await import('node:crypto')
+} catch {}
 interface AuthPayload {
   t: number
   m: string
 }
 
 async function digestMessage(message: string) {
-  if (typeof crypto !== 'undefined' && crypto?.subtle?.digest) {
+  if (typeof crypto !== 'undefined' && (crypto as any)?.subtle?.digest) {
     const msgUint8 = new TextEncoder().encode(message)
-    const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8)
+    const hashBuffer = await (crypto as any).subtle.digest('SHA-256', msgUint8)
     const hashArray = Array.from(new Uint8Array(hashBuffer))
     return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
-  } else {
-    return sha256(message).toString()
   }
+  if (nodeCrypto?.createHash) {
+    return nodeCrypto.createHash('sha256').update(message, 'utf8').digest('hex')
+  }
+  throw new Error('No crypto implementation available')
 }
 
 export const generateSignature = async(payload: AuthPayload) => {
